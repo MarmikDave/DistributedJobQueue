@@ -1,0 +1,102 @@
+groups:
+  - name: job_queue_alerts
+    rules:
+      # NFR 1: Queue Depth Critical
+      - alert: QueueDepthCritical
+        expr: sum(job_queue_depth) by (tenant, queue) > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Queue depth too high"
+          description: >
+            Queue {{ $labels.queue }} depth for tenant {{ $labels.tenant }}
+            has been greater than 10,000 for more than 5 minutes
+            (current value: {{ $value }}).
+
+      # NFR 2: High Error/Failure Rate (>10% over 3 minutes)
+      - alert: HighFailureRate
+        expr: |
+          sum(rate(jobs_processed_total{status="failed"}[5m])) by (tenant, queue)
+          /
+          sum(rate(jobs_processed_total[5m])) by (tenant, queue) > 0.10
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High failure rate detected"
+          description: >
+            Job failure rate for queue {{ $labels.queue }} of tenant {{ $labels.tenant }}
+            is {{ $value | humanizePercentage }}, exceeding the 10% threshold.
+
+      # NFR 3: All Workers Dead — jobs enqueued but no active registered workers
+      - alert: AllWorkersDead
+        expr: sum(worker_registered_count) by (tenant) == 0 and sum(job_queue_depth) by (tenant) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No active workers processing jobs"
+          description: >
+            Tenant {{ $labels.tenant }} has enqueued jobs in queue streams but
+            active worker count is 0.
+
+      # NFR 4: Redis Stream Length exceeds safety threshold
+      - alert: RedisStreamLengthCritical
+        expr: sum(redis_stream_length) by (tenant, queue_name) > 50000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis Stream length exceeds safety threshold"
+          description: >
+            Redis Stream {{ $labels.queue_name }} for tenant {{ $labels.tenant }}
+            has exceeded 50,000 items, indicating stream trimming tasks may be failing.
+
+      # NFR 5: Scheduler Lag High
+      - alert: SchedulerLagHigh
+        expr: scheduler_lag_jobs_total{tenant="all",queue="all"} > 100
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduler promotion lag is high"
+          description: >
+            The job queue scheduler has {{ $value }} delayed jobs ready for promotion
+            but not yet promoted for more than 2 minutes.
+
+      # NFR 6: Redis Stream Pending Entries (PEL) Critical
+      - alert: RedisPELSizeCritical
+        expr: sum(redis_pel_size) by (tenant, queue_name) > 1000
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis Stream PEL size exceeds safety threshold"
+          description: >
+            Redis Stream pending entries (PEL) for tenant {{ $labels.tenant }}, queue {{ $labels.queue_name }}
+            exceeded 1,000 for more than 5 minutes (current value: {{ $value }}), indicating workers may be crashing without ACKing.
+
+      # NFR 7: Database Connection Pool Saturation
+      - alert: DBPoolWaiting
+        expr: db_pool_waiting_connections > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection pool saturated"
+          description: >
+            Database connection requests have been waiting for a free slot in the pool
+            for more than 2 minutes (current value: {{ $value }} waiting).
+
+      # NFR 8: End-to-End Latency SLO Breach
+      - alert: JobLatencySLOBreach
+        expr: histogram_quantile(0.99, sum(rate(job_end_to_end_latency_ms_bucket[5m])) by (le, tenant, queue)) > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Job end-to-end latency SLO breach"
+          description: >
+            The 99th percentile of end-to-end job latency for queue {{ $labels.queue }}
+            of tenant {{ $labels.tenant }} is {{ $value }}ms, exceeding the 10-second SLO threshold.

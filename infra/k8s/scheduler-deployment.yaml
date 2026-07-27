@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: job-queue-scheduler
+  namespace: default
+  labels:
+    app: job-queue-scheduler
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: job-queue-scheduler
+  template:
+    metadata:
+      labels:
+        app: job-queue-scheduler
+    spec:
+      containers:
+        - name: scheduler
+          image: job-queue-backend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/scheduler/main.js"]
+          envFrom:
+            - configMapRef:
+                name: job-queue-config
+          # Set specific environment variable to run only schedulers if design dictates,
+          # or the general start command runs all/specific services depending on module load.
+          env:
+            - name: RUN_MODE
+              value: "scheduler"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: jwt-keys
+              mountPath: /etc/jwt-keys
+              readOnly: true
+      volumes:
+        - name: jwt-keys
+          secret:
+            secretName: jwt-keys

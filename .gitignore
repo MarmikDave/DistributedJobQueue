@@ -1,0 +1,27 @@
+# logs
+docker-desktop-err.log
+docker-desktop.log
+*.log
+
+/dist
+/node_modules
+/build
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# RSA keys for local development
+/backend/keys/*.pem
+
+
+# OS/editor junk
+.DS_Store
+.vscode/
+*.swp
+
+# coverage/test artifacts
+/coverage

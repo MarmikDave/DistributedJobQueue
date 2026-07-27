@@ -1,0 +1,21 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: job-queue-worker-scaler
+  namespace: default
+spec:
+  scaleTargetRef:
+    name: job-queue-worker
+  minReplicaCount: 1
+  maxReplicaCount: 50
+  cooldownPeriod: 300 # 5 minutes cooldown before scaling down to prevent thrashing
+  pollingInterval: 15 # Poll metrics every 15 seconds
+  triggers:
+    - type: prometheus
+      metadata:
+        # Address of Prometheus server in the cluster
+        serverAddress: http://prometheus-k8s.monitoring.svc.cluster.local:9090
+        metricName: redis_stream_backlog_total
+        # PromQL query to sum length of all active worker queue streams across tenants
+        query: sum(redis_stream_length)
+        threshold: '100' # Scale up if aggregate backlog / replicas exceeds 100
